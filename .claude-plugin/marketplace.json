@@ -1,0 +1,12 @@
+{
+  "name": "euconectei",
+  "description": "Claude Code plugins by euconectei",
+  "owner": { "name": "euconectei" },
+  "plugins": [
+    {
+      "name": "squad-sidebar",
+      "source": "./plugins/squad-sidebar",
+      "description": "Side pane showing the progress of a multi-agent workflow run (squad): done, running and pending phases, plus the work branch commits"
+    }
+  ]
+}

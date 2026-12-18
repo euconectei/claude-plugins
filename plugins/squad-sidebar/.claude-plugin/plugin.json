@@ -1,0 +1,12 @@
+{
+  "name": "squad-sidebar",
+  "version": "0.1.0",
+  "description": "Side pane showing the progress of a multi-agent workflow run (squad): done, running and pending phases, plus the work branch commits",
+  "types": "./types/index.d.ts",
+  "license": "MIT",
+  "author": {
+    "name": "euconectei"
+  },
+  "homepage": "https://github.com/euconectei/claude-plugins/tree/main/plugins/squad-sidebar",
+  "repository": "https://github.com/euconectei/claude-plugins"
+}
