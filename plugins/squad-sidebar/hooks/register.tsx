@@ -57,11 +57,12 @@ export const register: Register = on => {
     await $.command.register({ name: 'squad-sidebar', description: TEXT.en.command })
     void $.ui.open(PANE_OPEN)
 
+    const sessionId = await $.session.id()
     const refresh = async () => {
       try {
         const ran = await $.process.run(
           ['python3', `${$.plugin.root}/hooks/snapshot.py`],
-          { timeoutMs: 8000 },
+          { timeoutMs: 8000, env: { SQUAD_PANEL_SESSION: sessionId } },
         )
         const fresh: Snapshot = JSON.parse(ran.stdout)
         await update($, snapshot, () => fresh)

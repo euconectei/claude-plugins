@@ -84,6 +84,10 @@ def main():
     for directory in config_dirs():
         files += glob.glob(os.path.join(directory, "projects", "**", "subagents",
                                         "workflows", "*", "journal.jsonl"), recursive=True)
+    # Only the current session's runs: the journal sits under <session id>/subagents/...
+    session = os.environ.get("SQUAD_PANEL_SESSION")
+    if session:
+        files = [f for f in files if os.path.basename(f.split(os.sep + "subagents" + os.sep)[0]) == session]
     if files:
         path = max(files, key=os.path.getmtime)
         out["run"] = os.path.basename(os.path.dirname(path))
