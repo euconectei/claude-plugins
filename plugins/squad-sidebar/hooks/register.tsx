@@ -7,7 +7,7 @@ const PANE = 'squad-sidebar'
 const REFRESH_MS = 3000
 // Paints nothing under the body, so the chat's own background (whatever the
 // theme) shows through instead of the pane's default surface.
-const PANE_OPEN = { id: PANE, title: 'Squad', backgroundColor: 'transparent' } as const
+const PANE_OPEN = { id: PANE, title: 'Workflow', backgroundColor: 'transparent' } as const
 
 // Change the tag when the snapshot fields change: it declines what an earlier
 // version stored, which outlives a reload.
@@ -28,8 +28,8 @@ const TONE: Record<keyof typeof MARK, ThemeKey> = {
 
 const TEXT = {
   pt: {
-    command: 'Abre o painel com o andamento da squad ao lado do chat',
-    opened: 'Painel da squad aberto.',
+    command: 'Abre o painel com o andamento do workflow ao lado do chat',
+    opened: 'Painel do workflow aberto.',
     loading: 'Lendo o andamento…',
     error: 'Erro',
     none: 'Nenhuma execução encontrada',
@@ -40,8 +40,8 @@ const TEXT = {
     changed: (n: number) => `${n} arquivo(s) alterado(s)`,
   },
   en: {
-    command: 'Open the pane with the squad run progress beside the chat',
-    opened: 'Squad pane opened.',
+    command: 'Open the pane with the workflow run progress beside the chat',
+    opened: 'Workflow pane opened.',
     loading: 'Reading progress…',
     error: 'Error',
     none: 'No run found',

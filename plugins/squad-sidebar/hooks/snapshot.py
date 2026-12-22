@@ -7,14 +7,7 @@ plugin, is the session whose runs are shown. Settings (all optional):
   SQUAD_PANEL_BASE   base branch for the commit list (default: origin's default, else main/master)
   SQUAD_PANEL_LANG   "pt" or "en" (default: from LANG)
 """
-import glob, json, os, subprocess, sys
-
-SQUAD_PHASES = [
-    "PO", "Viabilidade", "Segurança: Gate 1", "Desenvolvimento", "Validação técnica",
-    "QA", "Segurança: Gate 2", "Revisão", "Triagem", "Apresentação ao PO",
-    "Avaliação", "Retrospectiva",
-]
-
+import glob, json, os, re, subprocess, sys
 
 def config_dirs():
     explicit = os.environ.get("CLAUDE_CONFIG_DIR")
@@ -97,6 +90,91 @@ def has_ended(journal):
         return False
 
 
+def script_path(journal):
+    """Script of the run, as the session transcript reported it when it was launched.
+
+    The last report wins: a resume may run an edited or moved script.
+    """
+    run = os.path.basename(os.path.dirname(journal))
+    transcript = journal.split(os.sep + "subagents" + os.sep)[0] + ".jsonl"
+    launched = re.compile(r"Transcript dir: [^\n]*" + re.escape(run) + r"\nScript file: ([^\n]+)")
+    found = ""
+
+    def strings(value):
+        if isinstance(value, str):
+            yield value
+        elif isinstance(value, (dict, list)):
+            for item in value.values() if isinstance(value, dict) else value:
+                yield from strings(item)
+
+    try:
+        with open(transcript, encoding="utf-8") as handle:
+            for line in handle:
+                if "Script file: " not in line or run not in line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                for text in strings(entry):
+                    match = launched.search(text)
+                    if match:
+                        found = match.group(1).strip()
+    except OSError:
+        pass
+    return found
+
+
+def script_meta(path):
+    """Name and phase titles declared in the script's `export const meta` literal."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            source = handle.read()
+    except (OSError, UnicodeError):
+        return "", []
+    start = source.find("export const meta")
+    if start < 0:
+        return "", []
+    # strings are matched whole, so brackets inside them do not count
+    token = re.compile(r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|[\[\]{}]""")
+    depth, end = 0, len(source)
+    for match in token.finditer(source, start):
+        if match.group() in ("{", "["):
+            depth += 1
+        elif match.group() in ("}", "]"):
+            depth -= 1
+            if depth == 0:
+                end = match.end()
+                break
+    meta = source[start:end]
+    quoted = r"""\s*:\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1"""
+    name = re.search(r"\bname" + quoted, meta)
+    block = re.search(r"\bphases\s*:", meta)
+    titles = re.findall(r"\btitle" + quoted, meta[block.end():]) if block else []
+    return name.group(2) if name else "", [title for _, title in titles]
+
+
+def declared(journal):
+    """Workflow name and phases in declared order, empty when they cannot be found.
+
+    The script is there while the run is live; the status file, written when the
+    run ends, still has both if the script was removed.
+    """
+    name, titles = script_meta(script_path(journal))
+    if titles:
+        return name, titles
+    run_dir = os.path.dirname(journal)
+    session = journal.split(os.sep + "subagents" + os.sep)[0]
+    try:
+        with open(os.path.join(session, "workflows", os.path.basename(run_dir) + ".json"),
+                  encoding="utf-8") as handle:
+            status = json.load(handle)
+        return (status.get("workflowName") or name,
+                [phase["title"] for phase in status.get("phases") or []])
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return name, []
+
+
 def main():
     out = {"lang": language(), "run": "", "isRunning": False, "phases": [],
            "agentsDone": 0, "agentsRunning": 0, "agentsStopped": 0,
@@ -112,7 +190,8 @@ def main():
              if session and os.path.basename(f.split(os.sep + "subagents" + os.sep)[0]) == session]
     if files:
         path = max(files, key=os.path.getmtime)
-        out["run"] = os.path.basename(os.path.dirname(path))
+        name, titles = declared(path)
+        out["run"] = name or os.path.basename(os.path.dirname(path))
         ended = has_ended(path)
         by_phase = {}
         for agent in read_journal(path):
@@ -126,9 +205,7 @@ def main():
             else:
                 out["agentsDone"] += 1
             by_phase.setdefault(agent["phase"], []).append(entry)
-        is_squad = any(name in by_phase for name in SQUAD_PHASES)
-        names = list(SQUAD_PHASES) if is_squad else []
-        names += [name for name in by_phase if name not in names]
+        names = titles + [name for name in by_phase if name not in titles]
         for name in names:
             agents = by_phase.get(name, [])
             if not agents:

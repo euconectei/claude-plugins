@@ -80,6 +80,46 @@ class SnapshotTest(unittest.TestCase):
         snap = self.snapshot([started("a", "QA"), result("a"), started("b", "QA")])
         self.assertEqual([a["done"] for a in self.phase(snap)["agents"]], [True, False])
 
+    def script(self, *titles, name="flow"):
+        path = os.path.join(self.home, "scripts", "flow.js")
+        phases = ",\n".join("    { title: '%s', detail: 'has ] and } inside' }" % t for t in titles)
+        self.write(path, "export const meta = {\n  name: '%s',\n  phases: [\n%s,\n  ],\n}\n"
+                         "const other = { title: 'not a phase' }\n" % (name, phases), 900)
+        return path
+
+    def launch(self, script, run="wf_1"):
+        text = "Transcript dir: /x/subagents/workflows/%s\nScript file: %s\n(Edit this file)" % (run, script)
+        entry = {"message": {"content": [{"type": "tool_result", "content": text}]}}
+        self.write(self.session + ".jsonl", json.dumps(entry) + "\n", 900)
+
+    def states(self, snap):
+        return [(p["name"], p["state"]) for p in snap["phases"]]
+
+    def test_phases_come_from_the_launched_script_in_its_order(self):
+        self.launch(self.script("Plan", "Build", "Ship"))
+        snap = self.snapshot([started("a", "A", "Build")])
+        self.assertEqual(self.states(snap), [("Plan", "pending"), ("Build", "running"), ("Ship", "pending")])
+        self.assertEqual(snap["run"], "flow")
+
+    def test_phase_missing_from_the_script_is_listed_last(self):
+        self.launch(self.script("Plan"))
+        snap = self.snapshot([started("a", "A", "Extra")])
+        self.assertEqual([p["name"] for p in snap["phases"]], ["Plan", "Extra"])
+
+    def test_script_of_another_run_is_ignored(self):
+        self.launch(self.script("Plan"), run="wf_2")
+        snap = self.snapshot([started("a", "A", "Build")])
+        self.assertEqual(self.states(snap), [("Build", "running")])
+        self.assertEqual(snap["run"], "wf_1")
+
+    def test_status_file_gives_the_phases_when_the_script_is_gone(self):
+        self.launch(os.path.join(self.home, "gone.js"))
+        status = {"workflowName": "flow", "phases": [{"title": "Plan"}, {"title": "Build"}]}
+        self.write(self.status, json.dumps(status), 2000)
+        snap = self.snapshot([started("a", "A", "Plan"), result("a")])
+        self.assertEqual(self.states(snap), [("Plan", "done"), ("Build", "pending")])
+        self.assertEqual(snap["run"], "flow")
+
     def test_run_of_another_session_is_never_shown(self):
         for session in ("s2", "", None):
             with self.subTest(session=session):
