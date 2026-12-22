@@ -111,3 +111,53 @@ test('a call that makes no sense is refused and changes nothing', async $ => {
   expect(await call($, { action: 'add', items: [{ group: 'x' }] })).toMatch(/needs a text/)
   expect(await call($, { action: 'list' })).toMatch(/"One","group":"","status":"pending"/)
 })
+
+const ROWS = ['ToolUse', 'ToolResult'] as const
+
+const row = (component: (typeof ROWS)[number], extra: object = {}) =>
+  ({
+    plugin: 'squad-sidebar',
+    component,
+    requestId: 'call-1',
+    surface: 'terminal',
+    props: {
+      tool_use_id: 'call-1',
+      tool: TOOL,
+      input: { action: 'list' },
+      output: '[]',
+      isRunning: false,
+      isErrored: false,
+      isInterrupted: false,
+      ...extra,
+    },
+  }) as const
+
+// what Claude Code would draw beneath the plugin
+const drawn = (on: Parameters<Parameters<typeof test>[1]>[1]) =>
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>engine row</Text>
+  })
+
+test('the tool rows are hidden, except on error or expanded', async ($, on) => {
+  drawn(on)
+  for (const component of ROWS) {
+    const hidden = await $.ui.mount(row(component) as never)
+    expect(await hidden.find({ text: /engine row/ })).toBeUndefined()
+    await hidden.unmount()
+    for (const extra of [{ isErrored: true }, { isExpanded: true }]) {
+      const shown = await $.ui.mount(row(component, extra) as never)
+      expect(await shown.find({ text: /engine row/ })).toBeDefined()
+      await shown.unmount()
+    }
+  }
+})
+
+test('show_tool_calls keeps the rows', { options: { show_tool_calls: true } }, async ($, on) => {
+  drawn(on)
+  for (const component of ROWS) {
+    const shown = await $.ui.mount(row(component) as never)
+    expect(await shown.find({ text: /engine row/ })).toBeDefined()
+    await shown.unmount()
+  }
+})

@@ -71,7 +71,7 @@ const TEXT = {
   },
 } as const
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'squad-sidebar', description: TEXT.en.command })
     await $.tool.register(TOOL_SPEC)
@@ -135,6 +135,18 @@ export const register: Register = on => {
       return { deny: error instanceof Error ? error.message : String(error) }
     }
   })
+
+  // The rows the tool leaves in the chat, hidden unless the option asks for them.
+  // A failed call and the expanded view (ctrl+o) still show them.
+  if (options.show_tool_calls !== true) {
+    for (const component of ['ToolUse', 'ToolResult'] as const) {
+      on('ui.render', { component, props: { tool: 'mcp__squad-sidebar__todo' } }, ($, e, next) => {
+        if (e.props.isExpanded || e.props.isErrored) return next(e)
+        const { Box } = $.ui.resolve(e)
+        return <Box />
+      })
+    }
+  }
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)

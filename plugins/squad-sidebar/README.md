@@ -32,6 +32,10 @@ Use it:
 
 ## Settings
 
+**Show to-do tool calls** (`show_tool_calls`, off by default): the calls Claude makes to fill the ToDo tab are hidden in the chat. Turn it on in `/config` to see them. A failed call, and the expanded view (ctrl+o), show them either way.
+
+Por padrão as chamadas da ferramenta `todo` não aparecem no chat; ligue a opção em `/config` para vê-las.
+
 Environment variables, all optional:
 
 | Variable | What it does | Default |
