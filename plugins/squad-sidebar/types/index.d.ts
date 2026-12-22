@@ -14,8 +14,15 @@ export type Snapshot = {
   error?: string
 }
 
+export type Todo = { id: number; text: string; group: string; status: 'pending' | 'doing' | 'done' }
+export type Tab = 'workflow' | 'todo'
+
 declare module 'claude-code' {
   interface PluginState {
-    'squad-sidebar': { snapshot: Shaped<Snapshot | null> }
+    'squad-sidebar': {
+      snapshot: Shaped<Snapshot | null>
+      todos: Shaped<Todo[]>
+      tab: Tab | null
+    }
   }
 }

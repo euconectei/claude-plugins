@@ -1,19 +1,33 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, ThemeKey } from 'claude-code'
 
-import type { Snapshot } from '../types'
+import type { Snapshot, Todo } from '../types'
+import { applyCall, grouped, TOOL_SPEC, toggle } from './todo'
 
 const PANE = 'squad-sidebar'
 const REFRESH_MS = 3000
 // Paints nothing under the body, so the chat's own background (whatever the
 // theme) shows through instead of the pane's default surface.
-const PANE_OPEN = { id: PANE, title: 'Workflow', backgroundColor: 'transparent' } as const
+const PANE_OPEN = { id: PANE, title: 'Session', backgroundColor: 'transparent' } as const
 
 // Change the tag when the snapshot fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const snapshot = atom({ plugin: 'squad-sidebar', key: 'snapshot' } as const, null, {
   shape: 'snapshot-3',
 })
+
+// Kept with the conversation (`lasts` at each write): a resume brings it back,
+// /clear starts without it.
+const todos = atom({ plugin: 'squad-sidebar', key: 'todos' } as const, [], { shape: 'todos-1' })
+// null until the person picks a tab
+const tab = atom({ plugin: 'squad-sidebar', key: 'tab' } as const, null)
+
+const TODO_MARK = { pending: '☐', doing: '▶', done: '✔' } as const
+const TODO_TONE: Record<Todo['status'], ThemeKey> = {
+  pending: 'text',
+  doing: 'warning',
+  done: 'inactive',
+}
 
 const MARK = { done: '✔', running: '▶', stopped: '✘', pending: '·' } as const
 
@@ -38,6 +52,8 @@ const TEXT = {
     branch: 'Branch',
     noCommits: 'sem commits no branch',
     changed: (n: number) => `${n} arquivo(s) alterado(s)`,
+    noTodos: 'Nenhuma tarefa. Peça ao Claude para listar o que falta.',
+    left: (open: number, total: number) => `${open} de ${total} em aberto`,
   },
   en: {
     command: 'Open the pane with the workflow run progress beside the chat',
@@ -50,12 +66,15 @@ const TEXT = {
     branch: 'Branch',
     noCommits: 'no commits on the branch',
     changed: (n: number) => `${n} file(s) changed`,
+    noTodos: 'No tasks. Ask Claude to list what is left.',
+    left: (open: number, total: number) => `${open} of ${total} open`,
   },
 } as const
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'squad-sidebar', description: TEXT.en.command })
+    await $.tool.register(TOOL_SPEC)
     void $.ui.open(PANE_OPEN)
 
     const refresh = async () => {
@@ -100,15 +119,69 @@ export const register: Register = on => {
     return { text: TEXT[snap?.lang ?? 'en'].opened }
   })
 
+  // Answered ahead of the permission check: it only changes the pane's own list.
+  on('tool.call', { tool: 'mcp__squad-sidebar__todo' }, async ($, e) => {
+    const input = e as unknown as { action?: unknown; items?: unknown }
+    try {
+      const list =
+        input.action === 'list'
+          ? await read($, todos)
+          : await update($, todos, now => applyCall(now, input.action, input.items), {
+              lasts: 'transcript',
+            })
+      // text: the engine refuses an object as a registered tool's result
+      return { result: JSON.stringify(list) }
+    } catch (error) {
+      return { deny: error instanceof Error ? error.message : String(error) }
+    }
+  })
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
     const snap = await read($, snapshot)
     const t = TEXT[snap?.lang ?? 'en']
 
-    if (!snap) return <Text color="inactive">{t.loading}</Text>
-    if (snap.error) return <Text color="error">{t.error}: {snap.error}</Text>
+    const list = await read($, todos)
+    const open = list.filter(one => one.status !== 'done').length
+    // until the person picks, a session with tasks and no workflow shows the tasks
+    const shown = (await read($, tab)) ?? (list.length > 0 && !snap?.run ? 'todo' : 'workflow')
+    const tabs = (
+      <Box flexDirection="row" gap={2}>
+        <Button key="tab-workflow" hotkey="w" plain dimColor={shown !== 'workflow'}
+          label={shown === 'workflow' ? '● Workflow' : '○ Workflow'}
+          onPress={() => update($, tab, () => 'workflow' as const)} />
+        <Button key="tab-todo" hotkey="t" plain dimColor={shown !== 'todo'}
+          label={`${shown === 'todo' ? '●' : '○'} ToDo (${open})`}
+          onPress={() => update($, tab, () => 'todo' as const)} />
+      </Box>
+    )
 
-    const room = Math.max(6, (e.viewport?.rows ?? 30) - 4)
+    if (shown === 'todo') {
+      return (
+        <Box flexDirection="column">
+          {tabs}
+          <Text color="subtle">{list.length > 0 ? t.left(open, list.length) : t.noTodos}</Text>
+          {grouped(list).map(({ group, items }) => (
+            <Box flexDirection="column" marginTop={1}>
+              {group !== '' && <Text bold color="claude">{group}</Text>}
+              {items.map(item => (
+                <Button key={`todo-${item.id}`} plain label={item.text}
+                  onPress={() => update($, todos, now => toggle(now, item.id), { lasts: 'transcript' })}>
+                  <Text color={TODO_TONE[item.status]} strikethrough={item.status === 'done'}>
+                    {TODO_MARK[item.status]} {item.text}
+                  </Text>
+                </Button>
+              ))}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+
+    if (!snap) return <Box flexDirection="column">{tabs}<Text color="inactive">{t.loading}</Text></Box>
+    if (snap.error) return <Box flexDirection="column">{tabs}<Text color="error">{t.error}: {snap.error}</Text></Box>
+
+    const room = Math.max(6, (e.viewport?.rows ?? 30) - 5)
     const lines: { text: string; color: ThemeKey }[] = []
     for (const phase of snap.phases) {
       lines.push({
@@ -126,6 +199,7 @@ export const register: Register = on => {
 
     return (
       <Box flexDirection="column">
+        {tabs}
         <Text bold color="text">{snap.run || t.none}</Text>
         <Text color="subtle">
           {snap.isRunning

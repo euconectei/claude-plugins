@@ -1,7 +1,7 @@
 {
   "name": "squad-sidebar",
-  "version": "0.1.3",
-  "description": "Side pane showing the progress of a multi-agent workflow run: done, running and pending phases, plus the work branch commits",
+  "version": "0.2.0",
+  "description": "Side pane showing the progress of a multi-agent workflow run: done, running and pending phases, plus the work branch commits, and a to-do list of the session",
   "types": "./types/index.d.ts",
   "license": "MIT",
   "author": {

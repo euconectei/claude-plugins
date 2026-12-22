@@ -6,7 +6,7 @@
     {
       "name": "squad-sidebar",
       "source": "./plugins/squad-sidebar",
-      "description": "Side pane showing the progress of a multi-agent workflow run: done, running and pending phases, plus the work branch commits"
+      "description": "Side pane showing the progress of a multi-agent workflow run: done, running and pending phases, plus the work branch commits, and a to-do list of the session"
     }
   ]
 }

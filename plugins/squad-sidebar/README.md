@@ -6,6 +6,10 @@ It works with any workflow: the phases and their order come from the `meta.phase
 
 Painel lateral para o Claude Code com o andamento de uma execução de workflow com vários agentes (qualquer workflow, como o da squad): etapas concluídas, em andamento, interrompidas e pendentes, os agentes rodando e os commits do branch atual. Textos em português ou inglês, conforme o idioma do sistema.
 
+The pane has two tabs. **ToDo** lists what is left to do in the session, in groups: ask Claude to list it, and it fills the tab through the `todo` tool the plugin adds. Click an item to tick it or untick it. The list stays with the conversation (a resume brings it back, `/clear` empties it).
+
+O painel tem duas abas. **ToDo** lista o que falta fazer na sessão, em grupos: peça ao Claude para listar. Clique num item para marcar ou desmarcar.
+
 ## Install
 
 At the prompt of a terminal session:
@@ -39,7 +43,7 @@ Environment variables, all optional:
 
 ## What it reads
 
-Only the current session's runs: a session with none shows none. The newest `journal.jsonl` of a workflow run of that session (`projects/**/subagents/workflows/*/journal.jsonl`), its run status file (`<session>/workflows/<run>.json`, written when a run ends), the session transcript (`<session>.jsonl`, only to find the path of the script that was launched), that script, and `git` in the repository above. It sends nothing anywhere and changes nothing.
+Only the current session's runs: a session with none shows none. The newest `journal.jsonl` of a workflow run of that session (`projects/**/subagents/workflows/*/journal.jsonl`), its run status file (`<session>/workflows/<run>.json`, written when a run ends), the session transcript (`<session>.jsonl`, only to find the path of the script that was launched), that script, and `git` in the repository above. It sends nothing anywhere and changes none of them. The to-do list is kept in the session transcript, so do not put secrets in it.
 
 ## License
 
