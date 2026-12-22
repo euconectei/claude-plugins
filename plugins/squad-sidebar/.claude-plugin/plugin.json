@@ -1,6 +1,6 @@
 {
   "name": "squad-sidebar",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Side pane showing the progress of a multi-agent workflow run (squad): done, running and pending phases, plus the work branch commits",
   "types": "./types/index.d.ts",
   "license": "MIT",

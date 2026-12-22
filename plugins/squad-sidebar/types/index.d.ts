@@ -1,5 +1,5 @@
-export type Agent = { label: string; done: boolean }
-export type Phase = { name: string; state: 'done' | 'running' | 'pending'; agents: Agent[] }
+export type Agent = { label: string; done: boolean; stopped?: boolean }
+export type Phase = { name: string; state: 'done' | 'running' | 'stopped' | 'pending'; agents: Agent[] }
 export type Snapshot = {
   lang: 'pt' | 'en'
   run: string
@@ -7,6 +7,7 @@ export type Snapshot = {
   phases: Phase[]
   agentsDone: number
   agentsRunning: number
+  agentsStopped: number
   branch: string
   commits: string[]
   changed: number

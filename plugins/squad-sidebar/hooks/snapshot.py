@@ -61,7 +61,12 @@ def language():
 
 
 def read_journal(path):
-    started, results, order = {}, set(), []
+    """Agents of a run in start order, one per attempt that still matters.
+
+    A restart (resume or retry) logs "started" again, with the same key or with a
+    new one under the same phase and label: it replaces the earlier attempt.
+    """
+    agents = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
             try:
@@ -70,16 +75,31 @@ def read_journal(path):
                 continue
             key = entry.get("key")
             if entry.get("type") == "started":
-                started[key] = (entry.get("label", "?"), entry.get("phase", "?"))
-                order.append(key)
-            elif entry.get("type") == "result":
-                results.add(key)
-    return started, results, order
+                label, phase = entry.get("label", "?"), entry.get("phase", "?")
+                for old, agent in list(agents.items()):
+                    if old != key and not agent["done"] and (agent["phase"], agent["label"]) == (phase, label):
+                        del agents[old]
+                agents[key] = {"label": label, "phase": phase, "done": False}
+            elif entry.get("type") == "result" and key in agents:
+                agents[key]["done"] = True
+    return list(agents.values())
+
+
+def has_ended(journal):
+    """The status file is written when a run ends; a resumed run's journal is newer."""
+    run_dir = os.path.dirname(journal)
+    session = journal.split(os.sep + "subagents" + os.sep)[0]
+    status = os.path.join(session, "workflows", os.path.basename(run_dir) + ".json")
+    try:
+        return os.path.getmtime(status) >= os.path.getmtime(journal)
+    except OSError:
+        return False
 
 
 def main():
     out = {"lang": language(), "run": "", "isRunning": False, "phases": [],
-           "agentsDone": 0, "agentsRunning": 0, "branch": "", "commits": [], "changed": 0}
+           "agentsDone": 0, "agentsRunning": 0, "agentsStopped": 0,
+           "branch": "", "commits": [], "changed": 0}
     files = []
     for directory in config_dirs():
         files += glob.glob(os.path.join(directory, "projects", "**", "subagents",
@@ -91,11 +111,19 @@ def main():
     if files:
         path = max(files, key=os.path.getmtime)
         out["run"] = os.path.basename(os.path.dirname(path))
-        started, results, order = read_journal(path)
+        ended = has_ended(path)
         by_phase = {}
-        for key in order:
-            label, phase = started[key]
-            by_phase.setdefault(phase, []).append({"label": label, "done": key in results})
+        for agent in read_journal(path):
+            entry = {"label": agent["label"], "done": agent["done"]}
+            if not agent["done"]:
+                if ended:
+                    entry["stopped"] = True
+                    out["agentsStopped"] += 1
+                else:
+                    out["agentsRunning"] += 1
+            else:
+                out["agentsDone"] += 1
+            by_phase.setdefault(agent["phase"], []).append(entry)
         is_squad = any(name in by_phase for name in SQUAD_PHASES)
         names = list(SQUAD_PHASES) if is_squad else []
         names += [name for name in by_phase if name not in names]
@@ -105,11 +133,11 @@ def main():
                 state = "pending"
             elif all(agent["done"] for agent in agents):
                 state = "done"
+            elif any(agent.get("stopped") for agent in agents):
+                state = "stopped"
             else:
                 state = "running"
             out["phases"].append({"name": name, "state": state, "agents": agents})
-        out["agentsDone"] = len(results)
-        out["agentsRunning"] = len(started) - len(results)
         out["isRunning"] = out["agentsRunning"] > 0
     repo = pick_repo()
     if repo:
