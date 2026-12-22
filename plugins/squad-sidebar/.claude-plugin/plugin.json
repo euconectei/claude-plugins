@@ -1,6 +1,6 @@
 {
   "name": "squad-sidebar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Side pane showing the progress of a multi-agent workflow run: done, running and pending phases, plus the work branch commits, and a to-do list of the session",
   "types": "./types/index.d.ts",
   "license": "MIT",
@@ -8,5 +8,13 @@
     "name": "euconectei"
   },
   "homepage": "https://github.com/euconectei/claude-plugins/tree/main/plugins/squad-sidebar",
-  "repository": "https://github.com/euconectei/claude-plugins"
+  "repository": "https://github.com/euconectei/claude-plugins",
+  "userConfig": {
+    "show_tool_calls": {
+      "type": "boolean",
+      "title": "Show to-do tool calls",
+      "description": "Show in the chat the rows of the todo tool calls. The ToDo tab of the pane is filled either way.",
+      "default": false
+    }
+  }
 }
