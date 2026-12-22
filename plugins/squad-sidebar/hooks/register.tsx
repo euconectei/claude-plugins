@@ -12,16 +12,17 @@ const PANE_OPEN = { id: PANE, title: 'Squad', backgroundColor: 'transparent' } a
 // Change the tag when the snapshot fields change: it declines what an earlier
 // version stored, which outlives a reload.
 const snapshot = atom({ plugin: 'squad-sidebar', key: 'snapshot' } as const, null, {
-  shape: 'snapshot-2',
+  shape: 'snapshot-3',
 })
 
-const MARK = { done: '✔', running: '▶', pending: '·' } as const
+const MARK = { done: '✔', running: '▶', stopped: '✘', pending: '·' } as const
 
 // Every color is a key of the active theme, never a literal, so the pane
 // follows whichever theme the person has chosen.
-const TONE: Record<'done' | 'running' | 'pending', ThemeKey> = {
+const TONE: Record<keyof typeof MARK, ThemeKey> = {
   done: 'success',
   running: 'warning',
+  stopped: 'error',
   pending: 'inactive',
 }
 
@@ -57,9 +58,10 @@ export const register: Register = on => {
     await $.command.register({ name: 'squad-sidebar', description: TEXT.en.command })
     void $.ui.open(PANE_OPEN)
 
-    const sessionId = await $.session.id()
     const refresh = async () => {
       try {
+        // read on every refresh: /clear changes the id without a new session.start
+        const sessionId = await $.session.id()
         const ran = await $.process.run(
           ['python3', `${$.plugin.root}/hooks/snapshot.py`],
           { timeoutMs: 8000, env: { SQUAD_PANEL_SESSION: sessionId } },
@@ -75,6 +77,7 @@ export const register: Register = on => {
           phases: [],
           agentsDone: 0,
           agentsRunning: 0,
+          agentsStopped: 0,
           branch: '',
           commits: [],
           changed: 0,
@@ -112,13 +115,11 @@ export const register: Register = on => {
         text: `${MARK[phase.state]} ${phase.name}`,
         color: TONE[phase.state],
       })
-      // agents only for the phase in progress, to keep the pane short
-      if (phase.state === 'running') {
+      // agents only for a phase in progress or interrupted, to keep the pane short
+      if (phase.state === 'running' || phase.state === 'stopped') {
         for (const agent of phase.agents) {
-          lines.push({
-            text: `    ${agent.done ? MARK.done : MARK.running} ${agent.label}`,
-            color: agent.done ? TONE.done : TONE.running,
-          })
+          const state = agent.done ? 'done' : agent.stopped ? 'stopped' : 'running'
+          lines.push({ text: `    ${MARK[state]} ${agent.label}`, color: TONE[state] })
         }
       }
     }

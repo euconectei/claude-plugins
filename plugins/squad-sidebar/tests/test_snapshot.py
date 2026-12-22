@@ -1,0 +1,82 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = os.path.join(os.path.dirname(__file__), "..", "hooks", "snapshot.py")
+
+
+def started(key, label, phase="Desenvolvimento"):
+    return {"type": "started", "key": key, "label": label, "phase": phase}
+
+
+def result(key):
+    return {"type": "result", "key": key}
+
+
+class SnapshotTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = tmp.name
+        self.session = os.path.join(self.home, "projects", "p", "s1")
+        self.journal = os.path.join(self.session, "subagents", "workflows", "wf_1", "journal.jsonl")
+        self.status = os.path.join(self.session, "workflows", "wf_1.json")
+
+    def write(self, path, text, mtime):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.utime(path, (mtime, mtime))
+
+    def snapshot(self, entries, ended_at=None):
+        self.write(self.journal, "".join(json.dumps(e) + "\n" for e in entries), 1000)
+        if ended_at:
+            self.write(self.status, '{"status": "completed"}', ended_at)
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": self.home, "SQUAD_PANEL_SESSION": "s1",
+               "SQUAD_PANEL_REPO": os.path.join(self.home, "no-repo")}
+        ran = subprocess.run([sys.executable, SCRIPT], env=env, capture_output=True,
+                             text=True, check=True)
+        return json.loads(ran.stdout)
+
+    def phase(self, snap, name="Desenvolvimento"):
+        return next(p for p in snap["phases"] if p["name"] == name)
+
+    def test_live_run_shows_unfinished_agent_as_running(self):
+        snap = self.snapshot([started("a", "Dev 1")])
+        self.assertEqual(self.phase(snap)["state"], "running")
+        self.assertEqual(snap["agentsRunning"], 1)
+        self.assertTrue(snap["isRunning"])
+
+    def test_ended_run_marks_unfinished_agent_as_stopped(self):
+        snap = self.snapshot([started("a", "Dev 1"), started("b", "Dev 2"), result("b")], ended_at=2000)
+        phase = self.phase(snap)
+        self.assertEqual(phase["state"], "stopped")
+        self.assertEqual([a.get("stopped", False) for a in phase["agents"]], [True, False])
+        self.assertEqual(snap["agentsRunning"], 0)
+        self.assertEqual(snap["agentsStopped"], 1)
+        self.assertFalse(snap["isRunning"])
+
+    def test_resumed_run_with_older_status_file_is_still_running(self):
+        snap = self.snapshot([started("a", "Dev 1")], ended_at=500)
+        self.assertTrue(snap["isRunning"])
+
+    def test_restart_with_same_key_is_listed_once(self):
+        snap = self.snapshot([started("a", "Dev 1"), started("a", "Dev 1"), result("a")])
+        self.assertEqual(self.phase(snap)["agents"], [{"label": "Dev 1", "done": True}])
+        self.assertEqual((snap["agentsDone"], snap["agentsRunning"]), (1, 0))
+
+    def test_restart_with_new_key_replaces_the_unfinished_agent(self):
+        snap = self.snapshot([started("a", "QA"), started("b", "QA")])
+        self.assertEqual(self.phase(snap)["agents"], [{"label": "QA", "done": False}])
+        self.assertEqual(snap["agentsRunning"], 1)
+
+    def test_finished_agent_is_kept_when_its_label_runs_again(self):
+        snap = self.snapshot([started("a", "QA"), result("a"), started("b", "QA")])
+        self.assertEqual([a["done"] for a in self.phase(snap)["agents"]], [True, False])
+
+
+if __name__ == "__main__":
+    unittest.main()
