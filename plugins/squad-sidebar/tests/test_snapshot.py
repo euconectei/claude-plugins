@@ -31,12 +31,15 @@ class SnapshotTest(unittest.TestCase):
             handle.write(text)
         os.utime(path, (mtime, mtime))
 
-    def snapshot(self, entries, ended_at=None):
+    def snapshot(self, entries, ended_at=None, session="s1"):
         self.write(self.journal, "".join(json.dumps(e) + "\n" for e in entries), 1000)
         if ended_at:
             self.write(self.status, '{"status": "completed"}', ended_at)
-        env = {**os.environ, "CLAUDE_CONFIG_DIR": self.home, "SQUAD_PANEL_SESSION": "s1",
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": self.home,
                "SQUAD_PANEL_REPO": os.path.join(self.home, "no-repo")}
+        env.pop("SQUAD_PANEL_SESSION", None)
+        if session is not None:
+            env["SQUAD_PANEL_SESSION"] = session
         ran = subprocess.run([sys.executable, SCRIPT], env=env, capture_output=True,
                              text=True, check=True)
         return json.loads(ran.stdout)
@@ -76,6 +79,12 @@ class SnapshotTest(unittest.TestCase):
     def test_finished_agent_is_kept_when_its_label_runs_again(self):
         snap = self.snapshot([started("a", "QA"), result("a"), started("b", "QA")])
         self.assertEqual([a["done"] for a in self.phase(snap)["agents"]], [True, False])
+
+    def test_run_of_another_session_is_never_shown(self):
+        for session in ("s2", "", None):
+            with self.subTest(session=session):
+                snap = self.snapshot([started("a", "Dev 1")], session=session)
+                self.assertEqual((snap["run"], snap["phases"], snap["agentsRunning"]), ("", [], 0))
 
 
 if __name__ == "__main__":

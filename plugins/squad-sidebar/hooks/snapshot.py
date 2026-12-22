@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Prints one JSON snapshot of the newest workflow run and of the current git branch.
+"""Prints one JSON snapshot of the session's newest workflow run and of the current git branch.
 
-Runs with the session's working directory as cwd. Settings (all optional):
+Runs with the session's working directory as cwd. SQUAD_PANEL_SESSION, set by the
+plugin, is the session whose runs are shown. Settings (all optional):
   SQUAD_PANEL_REPO   repository to show (default: the git root of the cwd)
   SQUAD_PANEL_BASE   base branch for the commit list (default: origin's default, else main/master)
   SQUAD_PANEL_LANG   "pt" or "en" (default: from LANG)
@@ -104,10 +105,11 @@ def main():
     for directory in config_dirs():
         files += glob.glob(os.path.join(directory, "projects", "**", "subagents",
                                         "workflows", "*", "journal.jsonl"), recursive=True)
-    # Only the current session's runs: the journal sits under <session id>/subagents/...
+    # Only the current session's runs, never another's: the journal sits under
+    # <session id>/subagents/... Without an id there is nothing to show.
     session = os.environ.get("SQUAD_PANEL_SESSION")
-    if session:
-        files = [f for f in files if os.path.basename(f.split(os.sep + "subagents" + os.sep)[0]) == session]
+    files = [f for f in files
+             if session and os.path.basename(f.split(os.sep + "subagents" + os.sep)[0]) == session]
     if files:
         path = max(files, key=os.path.getmtime)
         out["run"] = os.path.basename(os.path.dirname(path))
