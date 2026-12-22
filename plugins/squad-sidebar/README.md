@@ -35,11 +35,11 @@ Environment variables, all optional:
 | `SQUAD_PANEL_REPO` | Repository whose branch is shown | the git root of the session's folder |
 | `SQUAD_PANEL_BASE` | Base branch for the commit list | the remote's default branch, else `main` or `master` |
 | `SQUAD_PANEL_LANG` | `pt` or `en` | from `LANG` |
-| `CLAUDE_CONFIG_DIR` | Which Claude profile's runs to follow | every `~/.claude*` profile, newest run wins |
+| `CLAUDE_CONFIG_DIR` | Which Claude profile to look in | every `~/.claude*` profile |
 
 ## What it reads
 
-The newest `journal.jsonl` of a workflow run under your Claude profile (`projects/**/subagents/workflows/*/journal.jsonl`), its run status file (`<session>/workflows/<run>.json`, written when a run ends), and `git` in the repository above. It sends nothing anywhere and changes nothing.
+Only the current session's runs: a session with none shows none. The newest `journal.jsonl` of a workflow run of that session (`projects/**/subagents/workflows/*/journal.jsonl`), its run status file (`<session>/workflows/<run>.json`, written when a run ends), and `git` in the repository above. It sends nothing anywhere and changes nothing.
 
 ## License
 
